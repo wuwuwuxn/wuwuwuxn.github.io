@@ -13,6 +13,13 @@
     .tab-active { background-color: #2563eb; color: #ffffff; border-color: #2563eb; }
     .tab-inactive { background-color: #ffffff; color: #374151; border-color: #d1d5db; }
     .tab-inactive:hover { background-color: #f9fafb; }
+    /* 响应式：图表容器高度随视窗变化，保持可读性 */
+    #penalty-type-chart, #violation-type-chart, #industry-chart, #fraud-methods-chart { height: clamp(280px, 40vh, 520px) !important; }
+    #correlation-chart { height: clamp(340px, 55vh, 640px) !important; }
+    /* 小屏表格排版优化 */
+    @media (max-width: 640px) {
+      table thead th, table tbody td { font-size: 0.75rem; padding: 0.5rem; }
+    }
   </style>
 </head>
 <body class="bg-gray-50">
@@ -200,8 +207,19 @@
       textStyle: { color: '#000' }
     };
 
+    // 图表实例池 + 防抖 & 自适应
+    const charts = [];
+    function debounce(fn, wait = 120){ let t; return function(){ clearTimeout(t); t = setTimeout(fn, wait); }; }
+    function setupResponsive(){
+      const ids = ['penalty-type-chart','violation-type-chart','correlation-chart','industry-chart','fraud-methods-chart'];
+      const ro = new ResizeObserver(debounce(() => { charts.forEach(c => { try { c.resize(); } catch(e){} }); }, 100));
+      ids.forEach(id => { const el = document.getElementById(id); if (el) ro.observe(el); });
+      window.addEventListener('resize', debounce(() => { charts.forEach(c => { try { c.resize(); } catch(e){} }); }, 120));
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
       setupTabs();
+      setupResponsive();
       loadData(currentFile);
     });
 
@@ -249,6 +267,9 @@
 
     function initializeCharts() {
       if (!analysisData) return;
+      // 重绘前释放旧实例，避免重复与内存泄漏
+      charts.forEach(c => { try { c.dispose(); } catch(e){} });
+      charts.length = 0;
       renderSummaryCards();
       renderPenaltyTypes();
       renderViolationTypes();
@@ -313,6 +334,7 @@
         }]
       };
       chart.setOption(option);
+      charts.push(chart);
       // 表格
       const tbody = document.getElementById('penalty-type-table');
       tbody.innerHTML = Object.entries(penaltyData).map(([k,v]) => (
@@ -380,6 +402,7 @@
           inRange: { color: ['#e5e7eb','#22c55e','#1e3a8a','#f59e0b','#fb6a4a','#cb181d'] } },
         series: [{ type: 'heatmap', data, label: { show: true, color: '#000', formatter: p => (Number(p.data[2]).toFixed(2) + '%') } }]
       });
+      charts.push(chart);
     }
 
     function renderIndustryDistribution() {
@@ -395,6 +418,7 @@
         yAxis: { type: 'value', axisLabel: { color: '#000' } },
         series: [{ type: 'bar', data: values, label: { show: true, position: 'top', color: '#000' } }]
       });
+      charts.push(chart);
       const tbody = document.getElementById('industry-table');
       tbody.innerHTML = dist.map(it => (
         `<tr class="border-b"><td class="px-4 py-2 text-sm text-gray-700">${it.industry}</td><td class="px-4 py-2 text-sm text-gray-700">${it.count}</td><td class="px-4 py-2 text-sm text-gray-700">${(it.percentage||0).toFixed(2)}%</td><td class="px-4 py-2 text-sm text-gray-700">${it.rank ?? ''}</td></tr>`
@@ -411,6 +435,7 @@
         tooltip: TOOLTIP_COMMON,
         series: [{ type: 'pie', radius: ['35%','65%'], label: { show: true, color:'#000', position: 'inside', formatter: function(p){ return p.name + '\n' + (p.percent).toFixed(2) + '%'; } }, data }]
       });
+      charts.push(chart);
     }
 
     function renderRepresentativeCases() {
